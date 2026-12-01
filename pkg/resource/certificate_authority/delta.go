@@ -255,6 +255,23 @@ func newResourceDelta(
 			delta.Add("Spec.KeyStorageSecurityStandard", a.ko.Spec.KeyStorageSecurityStandard, b.ko.Spec.KeyStorageSecurityStandard)
 		}
 	}
+	if ackcompare.HasNilDifference(a.ko.Spec.PrimaryCA, b.ko.Spec.PrimaryCA) {
+		delta.Add("Spec.PrimaryCA", a.ko.Spec.PrimaryCA, b.ko.Spec.PrimaryCA)
+	} else if a.ko.Spec.PrimaryCA != nil && b.ko.Spec.PrimaryCA != nil {
+		if *a.ko.Spec.PrimaryCA != *b.ko.Spec.PrimaryCA {
+			delta.Add("Spec.PrimaryCA", a.ko.Spec.PrimaryCA, b.ko.Spec.PrimaryCA)
+		}
+	}
+	if !equality.Semantic.Equalities.DeepEqual(a.ko.Spec.PrimaryCARef, b.ko.Spec.PrimaryCARef) {
+		delta.Add("Spec.PrimaryCARef", a.ko.Spec.PrimaryCARef, b.ko.Spec.PrimaryCARef)
+	}
+	if ackcompare.HasNilDifference(a.ko.Spec.ReplicaStatus, b.ko.Spec.ReplicaStatus) {
+		delta.Add("Spec.ReplicaStatus", a.ko.Spec.ReplicaStatus, b.ko.Spec.ReplicaStatus)
+	} else if a.ko.Spec.ReplicaStatus != nil && b.ko.Spec.ReplicaStatus != nil {
+		if *a.ko.Spec.ReplicaStatus != *b.ko.Spec.ReplicaStatus {
+			delta.Add("Spec.ReplicaStatus", a.ko.Spec.ReplicaStatus, b.ko.Spec.ReplicaStatus)
+		}
+	}
 	if ackcompare.HasNilDifference(a.ko.Spec.RevocationConfiguration, b.ko.Spec.RevocationConfiguration) {
 		delta.Add("Spec.RevocationConfiguration", a.ko.Spec.RevocationConfiguration, b.ko.Spec.RevocationConfiguration)
 	} else if a.ko.Spec.RevocationConfiguration != nil && b.ko.Spec.RevocationConfiguration != nil {
@@ -316,6 +333,17 @@ func newResourceDelta(
 			}
 		}
 	}
+	if ackcompare.HasNilDifference(a.ko.Spec.ServiceAffiliation, b.ko.Spec.ServiceAffiliation) {
+		delta.Add("Spec.ServiceAffiliation", a.ko.Spec.ServiceAffiliation, b.ko.Spec.ServiceAffiliation)
+	} else if a.ko.Spec.ServiceAffiliation != nil && b.ko.Spec.ServiceAffiliation != nil {
+		if ackcompare.HasNilDifference(a.ko.Spec.ServiceAffiliation.ServiceAffiliationCode, b.ko.Spec.ServiceAffiliation.ServiceAffiliationCode) {
+			delta.Add("Spec.ServiceAffiliation.ServiceAffiliationCode", a.ko.Spec.ServiceAffiliation.ServiceAffiliationCode, b.ko.Spec.ServiceAffiliation.ServiceAffiliationCode)
+		} else if a.ko.Spec.ServiceAffiliation.ServiceAffiliationCode != nil && b.ko.Spec.ServiceAffiliation.ServiceAffiliationCode != nil {
+			if *a.ko.Spec.ServiceAffiliation.ServiceAffiliationCode != *b.ko.Spec.ServiceAffiliation.ServiceAffiliationCode {
+				delta.Add("Spec.ServiceAffiliation.ServiceAffiliationCode", a.ko.Spec.ServiceAffiliation.ServiceAffiliationCode, b.ko.Spec.ServiceAffiliation.ServiceAffiliationCode)
+			}
+		}
+	}
 	desiredACKTags, _ := convertToOrderedACKTags(a.ko.Spec.Tags)
 	latestACKTags, _ := convertToOrderedACKTags(b.ko.Spec.Tags)
 	if !ackcompare.MapStringStringEqual(desiredACKTags, latestACKTags) {
@@ -337,4 +365,35 @@ func newResourceDelta(
 	}
 
 	return delta
+}
+
+// newResourceDeltaForPreDelete returns a new `ackcompare.Delta` that includes
+// only fields configured for pre-delete comparison, and a merged resource that
+// is a deep copy of b (observed) with only those differing fields overwritten
+// from a (desired). Used for pre-delete sync.
+func newResourceDeltaForPreDelete(
+	a *resource,
+	b *resource,
+) (*ackcompare.Delta, *resource) {
+	delta := ackcompare.NewDelta()
+	if (a == nil && b != nil) ||
+		(a != nil && b == nil) {
+		delta.Add("", a, b)
+		return delta, nil
+	}
+
+	if ackcompare.HasNilDifference(a.ko.Spec.ReplicaStatus, b.ko.Spec.ReplicaStatus) {
+		delta.Add("Spec.ReplicaStatus", a.ko.Spec.ReplicaStatus, b.ko.Spec.ReplicaStatus)
+	} else if a.ko.Spec.ReplicaStatus != nil && b.ko.Spec.ReplicaStatus != nil {
+		if *a.ko.Spec.ReplicaStatus != *b.ko.Spec.ReplicaStatus {
+			delta.Add("Spec.ReplicaStatus", a.ko.Spec.ReplicaStatus, b.ko.Spec.ReplicaStatus)
+		}
+	}
+
+	// Build merged resource: start from observed (b) and overlay only the
+	// pre-delete fields from desired (a).
+	merged := b.DeepCopy().(*resource)
+	merged.ko.Spec.ReplicaStatus = a.ko.Spec.ReplicaStatus
+
+	return delta, merged
 }
