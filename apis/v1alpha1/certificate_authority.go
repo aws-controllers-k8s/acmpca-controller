@@ -38,24 +38,41 @@ type CertificateAuthoritySpec struct {
 
 	// Name and bit size of the private key algorithm, the name of the signing algorithm,
 	// and X.500 certificate subject information.
+	//
+	// This field is required when creating an independent certificate authority and must be omitted when primaryCA or primaryCARef is set because a replica inherits its configuration from the primary CA.
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Value is immutable once set"
-	// +kubebuilder:validation:Required
-	CertificateAuthorityConfiguration *CertificateAuthorityConfiguration `json:"certificateAuthorityConfiguration"`
-	// Specifies a cryptographic key management compliance standard used for handling
-	// CA keys.
+	CertificateAuthorityConfiguration *CertificateAuthorityConfiguration `json:"certificateAuthorityConfiguration,omitempty"`
+	// Specifies a cryptographic key management compliance standard for handling
+	// and protecting CA keys.
 	//
 	// Default: FIPS_140_2_LEVEL_3_OR_HIGHER
 	//
-	// Some Amazon Web Services Regions do not support the default. When creating
-	// a CA in these Regions, you must provide FIPS_140_2_LEVEL_2_OR_HIGHER as the
-	// argument for KeyStorageSecurityStandard. Failure to do this results in an
-	// InvalidArgsException with the message, "A certificate authority cannot be
-	// created in this region with the specified security standard."
+	// Some Amazon Web Services Regions don't support the default value. When you
+	// create a CA in these Regions, you must use CCPC_LEVEL_1_OR_HIGHER for the
+	// KeyStorageSecurityStandard parameter. If you don't, the operation returns
+	// an InvalidArgsException with this message: "A certificate authority cannot
+	// be created in this region with the specified security standard."
 	//
-	// For information about security standard support in various Regions, see Storage
-	// and security compliance of Amazon Web Services Private CA private keys (https://docs.aws.amazon.com/privateca/latest/userguide/data-protection.html#private-keys).
+	// For information about security standard support in different Amazon Web Services
+	// Regions, see Storage and security compliance of Amazon Web Services Private
+	// CA private keys (https://docs.aws.amazon.com/privateca/latest/userguide/data-protection.html#private-keys).
+	//
+	// This field must be omitted when primaryCA or primaryCARef is set because a replica inherits its key storage security standard from the primary CA.
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Value is immutable once set"
 	KeyStorageSecurityStandard *string `json:"keyStorageSecurityStandard,omitempty"`
+	// The Amazon Resource Name (ARN) of the primary CA to replicate. This must
+	// be of the form:
+	//
+	// arn:aws:acm-pca:region:account:certificate-authority/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111
+	//
+	// Regex Pattern: `^arn:[\w+=/,.@-]+:acm-pca:[\w+=/,.@-]*:[0-9]*:[\w+=,.@-]+(/[\w+=,.@-]+)*$`
+	//
+	// When this field is set, the controller creates a replica in the resource's ACK target Region instead of creating an independent CA. The primary CA must be in a different Region.
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Value is immutable once set"
+	PrimaryCA    *string                                  `json:"primaryCA,omitempty"`
+	PrimaryCARef *ackv1alpha1.AWSResourceReferenceWrapper `json:"primaryCARef,omitempty"`
+	// The desired status of a replica certificate authority. When unset, the controller observes replica status without managing it. When set, the value is passed to UpdateCertificateAuthority after the replica reaches an actionable state. This field cannot be used for a primary CA. During deletion, the controller continues to reconcile this field. If the desired value is ACTIVE and the replica is disabled outside the controller, the controller re-enables it and deletion remains blocked. Set this field to DISABLED to allow deletion to proceed.
+	ReplicaStatus *string `json:"replicaStatus,omitempty"`
 	// Contains information to enable support for Online Certificate Status Protocol
 	// (OCSP), certificate revocation list (CRL), both protocols, or neither. By
 	// default, both certificate validation mechanisms are disabled.
@@ -80,20 +97,33 @@ type CertificateAuthoritySpec struct {
 	// and CrlConfiguration (https://docs.aws.amazon.com/privateca/latest/APIReference/API_CrlConfiguration.html)
 	// types.
 	RevocationConfiguration *RevocationConfiguration `json:"revocationConfiguration,omitempty"`
+	// Specifies the Amazon Web Services service that can issue certificates from
+	// the new private CA. Specify this parameter when you set UsageMode to SERVICE_AFFILIATED.
+	// You can't change the service affiliation after you create the CA.
+	//
+	// This field must be omitted when primaryCA or primaryCARef is set because a replica inherits its service affiliation from the primary CA.
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Value is immutable once set"
+	ServiceAffiliation *ServiceAffiliation `json:"serviceAffiliation,omitempty"`
 	// Key-value pairs that will be attached to the new private CA. You can associate
 	// up to 50 tags with a private CA. For information using tags with IAM to manage
 	// permissions, see Controlling Access Using IAM Tags (https://docs.aws.amazon.com/IAM/latest/UserGuide/access_iam-tags.html).
 	Tags []*Tag `json:"tags,omitempty"`
 	// The type of the certificate authority.
+	//
+	// This field is required when creating an independent certificate authority and must be omitted when primaryCA or primaryCARef is set because a replica inherits its type from the primary CA.
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Value is immutable once set"
-	// +kubebuilder:validation:Required
 	Type *string `json:"type,omitempty"`
 	// Specifies whether the CA issues general-purpose certificates that typically
-	// require a revocation mechanism, or short-lived certificates that may optionally
-	// omit revocation because they expire quickly. Short-lived certificate validity
-	// is limited to seven days.
+	// require a revocation mechanism, short-lived certificates that might omit
+	// revocation because they expire quickly, or certificates that only an affiliated
+	// Amazon Web Services service can issue. Short-lived certificate validity is
+	// limited to seven days. For SERVICE_AFFILIATED, you must also specify ServiceAffiliation.
+	//
+	// You can't change the usage mode after you create the CA.
 	//
 	// The default value is GENERAL_PURPOSE.
+	//
+	// This field must be omitted when primaryCA or primaryCARef is set because a replica inherits its usage mode from the primary CA.
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Value is immutable once set"
 	UsageMode *string `json:"usageMode,omitempty"`
 }
@@ -124,6 +154,10 @@ type CertificateAuthorityStatus struct {
 	// Date and time at which your private CA was last updated.
 	// +kubebuilder:validation:Optional
 	LastStateChangeAt *metav1.Time `json:"lastStateChangeAt,omitempty"`
+	// The multi-Region configuration of the private CA. This field is present only
+	// when the private CA is the primary or a replica of a multi-Region CA.
+	// +kubebuilder:validation:Optional
+	MultiRegionConfiguration *MultiRegionConfiguration `json:"multiRegionConfiguration,omitempty"`
 	// Date and time after which your private CA certificate is not valid.
 	// +kubebuilder:validation:Optional
 	NotAfter *metav1.Time `json:"notAfter,omitempty"`

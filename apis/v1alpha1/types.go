@@ -89,6 +89,22 @@ type AccessMethod struct {
 	CustomObjectIdentifier *string `json:"customObjectIdentifier,omitempty"`
 }
 
+// Represents an association between a service-affiliated private certificate
+// authority (CA) and an Amazon Web Services resource. The affiliated Amazon
+// Web Services service uses the private CA to issue certificates for the associated
+// resource.
+type Association struct {
+	CertificateAuthorityARN *string      `json:"certificateAuthorityARN,omitempty"`
+	CreatedAt               *metav1.Time `json:"createdAt,omitempty"`
+}
+
+// Describes a replica to create in a BatchCreateCertificateAuthorityReplica
+// (https://docs.aws.amazon.com/privateca/latest/APIReference/API_BatchCreateCertificateAuthorityReplica.html)
+// request.
+type BatchCreateCertificateAuthorityReplicaRequestEntry struct {
+	Tags []*Tag `json:"tags,omitempty"`
+}
+
 // Contains configuration information for a certificate revocation list (CRL).
 // Your private certificate authority (CA) creates base CRLs. Delta CRLs are
 // not supported. You can enable CRLs for your new or an existing private CA
@@ -225,10 +241,12 @@ type CertificateAuthority_SDK struct {
 	FailureReason                     *string                            `json:"failureReason,omitempty"`
 	KeyStorageSecurityStandard        *string                            `json:"keyStorageSecurityStandard,omitempty"`
 	LastStateChangeAt                 *metav1.Time                       `json:"lastStateChangeAt,omitempty"`
-	NotAfter                          *metav1.Time                       `json:"notAfter,omitempty"`
-	NotBefore                         *metav1.Time                       `json:"notBefore,omitempty"`
-	OwnerAccount                      *string                            `json:"ownerAccount,omitempty"`
-	RestorableUntil                   *metav1.Time                       `json:"restorableUntil,omitempty"`
+	// Contains information about the role of a private CA in a multi-Region CA.
+	MultiRegionConfiguration *MultiRegionConfiguration `json:"multiRegionConfiguration,omitempty"`
+	NotAfter                 *metav1.Time              `json:"notAfter,omitempty"`
+	NotBefore                *metav1.Time              `json:"notBefore,omitempty"`
+	OwnerAccount             *string                   `json:"ownerAccount,omitempty"`
+	RestorableUntil          *metav1.Time              `json:"restorableUntil,omitempty"`
 	// Certificate revocation information used by the CreateCertificateAuthority
 	// (https://docs.aws.amazon.com/privateca/latest/APIReference/API_CreateCertificateAuthority.html)
 	// and UpdateCertificateAuthority (https://docs.aws.amazon.com/privateca/latest/APIReference/API_UpdateCertificateAuthority.html)
@@ -241,9 +259,14 @@ type CertificateAuthority_SDK struct {
 	// in the Amazon Web Services Private Certificate Authority User Guide.
 	RevocationConfiguration *RevocationConfiguration `json:"revocationConfiguration,omitempty"`
 	Serial                  *string                  `json:"serial,omitempty"`
-	Status                  *string                  `json:"status,omitempty"`
-	Type                    *string                  `json:"type_,omitempty"`
-	UsageMode               *string                  `json:"usageMode,omitempty"`
+	// Contains service-affiliation details, such as the affiliated Amazon Web Services
+	// service code, for a service-affiliated private certificate authority (CA).
+	// Only the Amazon Web Services service that the CA is affiliated with can issue
+	// certificates from it. This field is present only for service-affiliated CAs.
+	ServiceAffiliation *ServiceAffiliation `json:"serviceAffiliation,omitempty"`
+	Status             *string             `json:"status,omitempty"`
+	Type               *string             `json:"type_,omitempty"`
+	UsageMode          *string             `json:"usageMode,omitempty"`
 }
 
 // Defines the X.500 relative distinguished name (RDN).
@@ -288,6 +311,13 @@ type Extensions struct {
 	SubjectAlternativeNames []*GeneralName `json:"subjectAlternativeNames,omitempty"`
 }
 
+// Describes a replica Region where a BatchCreateCertificateAuthorityReplica
+// (https://docs.aws.amazon.com/privateca/latest/APIReference/API_BatchCreateCertificateAuthorityReplica.html)
+// request failed.
+type FailedReplica struct {
+	Message *string `json:"message,omitempty"`
+}
+
 // Describes an ASN.1 X.400 GeneralName as defined in RFC 5280 (https://datatracker.ietf.org/doc/html/rfc5280).
 // Only one of the following naming options should be provided. Providing more
 // than one option results in an InvalidArgsException error.
@@ -326,6 +356,11 @@ type KeyUsage struct {
 	KeyCertSign      *bool `json:"keyCertSign,omitempty"`
 	KeyEncipherment  *bool `json:"keyEncipherment,omitempty"`
 	NonRepudiation   *bool `json:"nonRepudiation,omitempty"`
+}
+
+// Contains information about the role of a private CA in a multi-Region CA.
+type MultiRegionConfiguration struct {
+	MultiRegionType *string `json:"multiRegionType,omitempty"`
 }
 
 // Contains information to enable and configure Online Certificate Status Protocol
@@ -382,6 +417,14 @@ type PolicyQualifierInfo struct {
 // defined in RFC 5280.
 type Qualifier struct {
 	CPSURI *string `json:"cpsURI,omitempty"`
+}
+
+// Contains information about a replica of a multi-Region private certificate
+// authority (CA).
+type Replica struct {
+	ARN           *string `json:"arn,omitempty"`
+	FailureReason *string `json:"failureReason,omitempty"`
+	Status        *string `json:"status,omitempty"`
 }
 
 // Certificate revocation information used by the CreateCertificateAuthority
@@ -464,6 +507,14 @@ type RevocationConfiguration struct {
 	// When you revoke a certificate, OCSP responses may take up to 60 minutes to
 	// reflect the new status.
 	OCSPConfiguration *OCSPConfiguration `json:"ocspConfiguration,omitempty"`
+}
+
+// Contains service-affiliation details, such as the affiliated Amazon Web Services
+// service code, for a service-affiliated private certificate authority (CA).
+// Only the Amazon Web Services service that the CA is affiliated with can issue
+// certificates from it. This field is present only for service-affiliated CAs.
+type ServiceAffiliation struct {
+	ServiceAffiliationCode *string `json:"serviceAffiliationCode,omitempty"`
 }
 
 // Tags are labels that you can use to identify and organize your private CAs.

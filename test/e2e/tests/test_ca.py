@@ -24,6 +24,7 @@ from acktest.resources import random_suffix_name
 from acktest.k8s import resource as k8s
 from acktest.k8s.resource import _get_k8s_api_client
 from kubernetes import client
+from kubernetes.client.exceptions import ApiException
 from e2e import service_marker, CRD_GROUP, CRD_VERSION, load_acmpca_resource
 from e2e.replacement_values import REPLACEMENT_VALUES
 from e2e.tests.helper import ACMPCAValidator
@@ -83,8 +84,120 @@ def simple_certificate_authority(acmpca_client):
     acmpca_validator = ACMPCAValidator(acmpca_client)
     acmpca_validator.assert_certificate_authority(ca_resource_arn, "DELETED")
 
+@pytest.fixture(scope="module")
+def service_affiliated_certificate_authority(service_affiliated_acmpca_client):
+    ca_name = random_suffix_name("service-affiliated-ca", 50)
+    replacements = {
+        "NAME": ca_name,
+        "COMMON_NAME": ca_name,
+    }
+    ca_resource_data = load_acmpca_resource(
+        "certificate_authority_service_affiliated",
+        additional_replacements=replacements,
+    )
+    ca_ref = k8s.create_reference(
+        CRD_GROUP,
+        CRD_VERSION,
+        RESOURCE_PLURAL,
+        ca_name,
+        namespace="default",
+    )
+    ca_resource_arn = None
+
+    try:
+        k8s.create_custom_resource(ca_ref, ca_resource_data)
+        ca_cr = k8s.wait_resource_consumed_by_controller(ca_ref)
+        assert ca_cr is not None
+
+        for _ in range(12):
+            ca_cr = k8s.get_resource(ca_ref)
+            ca_resource_arn = k8s.get_resource_arn(ca_cr)
+            if ca_resource_arn is not None:
+                break
+            time.sleep(10)
+        else:
+            pytest.fail("service-affiliated CA did not receive an ARN")
+
+        for _ in range(12):
+            ca_cr = k8s.get_resource(ca_ref)
+            if ca_cr.get("status", {}).get("status") == "PENDING_CERTIFICATE":
+                break
+            time.sleep(10)
+        else:
+            pytest.fail("service-affiliated CA did not reach PENDING_CERTIFICATE")
+
+        yield (ca_ref, ca_resource_arn)
+    finally:
+        if k8s.get_resource_exists(ca_ref):
+            _, deleted = k8s.delete_custom_resource(ca_ref)
+            assert deleted is True
+
+        if ca_resource_arn is not None:
+            for _ in range(12):
+                ca = service_affiliated_acmpca_client.describe_certificate_authority(
+                    CertificateAuthorityArn=ca_resource_arn,
+                )["CertificateAuthority"]
+                if ca["Status"] == "DELETED":
+                    break
+                time.sleep(10)
+            else:
+                pytest.fail("service-affiliated CA was not deleted during fixture cleanup")
+
 @service_marker
 class TestCertificateAuthority:
+
+    def test_service_affiliation(
+        self,
+        service_affiliated_acmpca_client,
+        service_affiliated_certificate_authority,
+    ):
+        ca_ref, ca_resource_arn = service_affiliated_certificate_authority
+
+        ca = service_affiliated_acmpca_client.describe_certificate_authority(
+            CertificateAuthorityArn=ca_resource_arn,
+        )["CertificateAuthority"]
+        assert ca["Status"] == "PENDING_CERTIFICATE"
+        assert ca["UsageMode"] == "SERVICE_AFFILIATED"
+        assert ca["ServiceAffiliation"] == {
+            "ServiceAffiliationCode": "IAM_WORKLOAD_IDENTITY",
+        }
+        assert ca["MultiRegionConfiguration"] == {
+            "MultiRegionType": "PRIMARY",
+        }
+
+        ca_cr = k8s.get_resource(ca_ref)
+        assert ca_cr["spec"]["serviceAffiliation"] == {
+            "serviceAffiliationCode": "IAM_WORKLOAD_IDENTITY",
+        }
+        assert ca_cr["status"]["multiRegionConfiguration"] == {
+            "multiRegionType": "PRIMARY",
+        }
+
+    def test_service_affiliation_is_immutable(
+        self,
+        service_affiliated_certificate_authority,
+    ):
+        ca_ref, _ = service_affiliated_certificate_authority
+
+        with pytest.raises(ApiException) as exc_info:
+            k8s.patch_custom_resource(
+                ca_ref,
+                {
+                    "spec": {
+                        "serviceAffiliation": {
+                            "serviceAffiliationCode": "SOME_OTHER_SERVICE",
+                        },
+                    },
+                },
+            )
+
+        assert exc_info.value.status == 422
+        assert "Value is immutable once set" in exc_info.value.body
+        ca_cr = k8s.get_resource(ca_ref)
+        assert (
+            ca_cr["spec"]["serviceAffiliation"]["serviceAffiliationCode"]
+            == "IAM_WORKLOAD_IDENTITY"
+        )
 
     def test_ca_crud(self, acmpca_client, simple_certificate_authority):
         

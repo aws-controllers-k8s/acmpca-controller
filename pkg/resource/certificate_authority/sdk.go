@@ -324,6 +324,15 @@ func (rm *resourceManager) sdkFind(
 	} else {
 		ko.Status.LastStateChangeAt = nil
 	}
+	if resp.CertificateAuthority.MultiRegionConfiguration != nil {
+		f6 := &svcapitypes.MultiRegionConfiguration{}
+		if resp.CertificateAuthority.MultiRegionConfiguration.MultiRegionType != "" {
+			f6.MultiRegionType = aws.String(string(resp.CertificateAuthority.MultiRegionConfiguration.MultiRegionType))
+		}
+		ko.Status.MultiRegionConfiguration = f6
+	} else {
+		ko.Status.MultiRegionConfiguration = nil
+	}
 	if resp.CertificateAuthority.NotAfter != nil {
 		ko.Status.NotAfter = &metav1.Time{*resp.CertificateAuthority.NotAfter}
 	} else {
@@ -345,38 +354,38 @@ func (rm *resourceManager) sdkFind(
 		ko.Status.RestorableUntil = nil
 	}
 	if resp.CertificateAuthority.RevocationConfiguration != nil {
-		f10 := &svcapitypes.RevocationConfiguration{}
+		f11 := &svcapitypes.RevocationConfiguration{}
 		if resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration != nil {
-			f10f0 := &svcapitypes.CRLConfiguration{}
+			f11f0 := &svcapitypes.CRLConfiguration{}
 			if resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.CustomCname != nil {
-				f10f0.CustomCNAME = resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.CustomCname
+				f11f0.CustomCNAME = resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.CustomCname
 			}
 			if resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.Enabled != nil {
-				f10f0.Enabled = resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.Enabled
+				f11f0.Enabled = resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.Enabled
 			}
 			if resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.ExpirationInDays != nil {
 				expirationInDaysCopy := int64(*resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.ExpirationInDays)
-				f10f0.ExpirationInDays = &expirationInDaysCopy
+				f11f0.ExpirationInDays = &expirationInDaysCopy
 			}
 			if resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.S3BucketName != nil {
-				f10f0.S3BucketName = resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.S3BucketName
+				f11f0.S3BucketName = resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.S3BucketName
 			}
 			if resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.S3ObjectAcl != "" {
-				f10f0.S3ObjectACL = aws.String(string(resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.S3ObjectAcl))
+				f11f0.S3ObjectACL = aws.String(string(resp.CertificateAuthority.RevocationConfiguration.CrlConfiguration.S3ObjectAcl))
 			}
-			f10.CRLConfiguration = f10f0
+			f11.CRLConfiguration = f11f0
 		}
 		if resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration != nil {
-			f10f1 := &svcapitypes.OCSPConfiguration{}
+			f11f1 := &svcapitypes.OCSPConfiguration{}
 			if resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration.Enabled != nil {
-				f10f1.Enabled = resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration.Enabled
+				f11f1.Enabled = resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration.Enabled
 			}
 			if resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration.OcspCustomCname != nil {
-				f10f1.OCSPCustomCNAME = resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration.OcspCustomCname
+				f11f1.OCSPCustomCNAME = resp.CertificateAuthority.RevocationConfiguration.OcspConfiguration.OcspCustomCname
 			}
-			f10.OCSPConfiguration = f10f1
+			f11.OCSPConfiguration = f11f1
 		}
-		ko.Spec.RevocationConfiguration = f10
+		ko.Spec.RevocationConfiguration = f11
 	} else {
 		ko.Spec.RevocationConfiguration = nil
 	}
@@ -384,6 +393,15 @@ func (rm *resourceManager) sdkFind(
 		ko.Status.Serial = resp.CertificateAuthority.Serial
 	} else {
 		ko.Status.Serial = nil
+	}
+	if resp.CertificateAuthority.ServiceAffiliation != nil {
+		f13 := &svcapitypes.ServiceAffiliation{}
+		if resp.CertificateAuthority.ServiceAffiliation.ServiceAffiliationCode != nil {
+			f13.ServiceAffiliationCode = resp.CertificateAuthority.ServiceAffiliation.ServiceAffiliationCode
+		}
+		ko.Spec.ServiceAffiliation = f13
+	} else {
+		ko.Spec.ServiceAffiliation = nil
 	}
 	if resp.CertificateAuthority.Status != "" {
 		ko.Status.Status = aws.String(string(resp.CertificateAuthority.Status))
@@ -402,6 +420,17 @@ func (rm *resourceManager) sdkFind(
 	}
 
 	rm.setStatusDefaults(ko)
+	if ko.Status.Status != nil &&
+		*ko.Status.Status == string(svcsdktypes.CertificateAuthorityStatusDeleted) {
+		if ko.Spec.PrimaryCA != nil {
+			return nil, ackerr.NotFound
+		}
+		rm.setReplicaStatusFromObserved(ko)
+		return &resource{ko}, nil
+	}
+
+	rm.setReplicaStatusFromObserved(ko)
+
 	resourceARN := (*string)(ko.Status.ACKResourceMetadata.ARN)
 	tags, err := rm.getTags(ctx, *resourceARN)
 	if err != nil {
@@ -409,12 +438,19 @@ func (rm *resourceManager) sdkFind(
 	}
 	ko.Spec.Tags = tags
 
-	ko.Status.CertificateSigningRequest, err = rm.getCertificateAuthorityCsr(ctx, *resourceARN)
-	if err != nil && strings.HasPrefix(err.Error(), "RequestInProgressException") {
-		return nil, ackrequeue.NeededAfter(err, ackrequeue.DefaultRequeueAfterDuration)
-	}
-	if err != nil {
-		return nil, err
+	if ko.Spec.PrimaryCA == nil &&
+		(ko.Status.MultiRegionConfiguration == nil ||
+			ko.Status.MultiRegionConfiguration.MultiRegionType == nil ||
+			*ko.Status.MultiRegionConfiguration.MultiRegionType != string(svcsdktypes.MultiRegionTypeReplica)) {
+		ko.Status.CertificateSigningRequest, err = rm.getCertificateAuthorityCsr(ctx, *resourceARN)
+		if err != nil && strings.HasPrefix(err.Error(), "RequestInProgressException") {
+			return nil, ackrequeue.NeededAfter(err, ackrequeue.DefaultRequeueAfterDuration)
+		}
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		ko.Status.CertificateSigningRequest = nil
 	}
 	return &resource{ko}, nil
 }
@@ -455,6 +491,15 @@ func (rm *resourceManager) sdkCreate(
 	defer func() {
 		exit(err)
 	}()
+	if desired.ko.Spec.PrimaryCA == nil && desired.ko.Spec.ReplicaStatus != nil {
+		return nil, ackerr.NewTerminalError(fmt.Errorf(
+			"spec.replicaStatus can only be set for a replica certificate authority",
+		))
+	}
+	if desired.ko.Spec.PrimaryCA != nil {
+		return rm.createCertificateAuthorityReplica(ctx, desired)
+	}
+
 	input, err := rm.newCreateRequestPayload(ctx, desired)
 	if err != nil {
 		return nil, err
@@ -771,19 +816,26 @@ func (rm *resourceManager) newCreateRequestPayload(
 		}
 		res.RevocationConfiguration = f3
 	}
-	if r.ko.Spec.Tags != nil {
-		f4 := []svcsdktypes.Tag{}
-		for _, f4iter := range r.ko.Spec.Tags {
-			f4elem := &svcsdktypes.Tag{}
-			if f4iter.Key != nil {
-				f4elem.Key = f4iter.Key
-			}
-			if f4iter.Value != nil {
-				f4elem.Value = f4iter.Value
-			}
-			f4 = append(f4, *f4elem)
+	if r.ko.Spec.ServiceAffiliation != nil {
+		f4 := &svcsdktypes.ServiceAffiliation{}
+		if r.ko.Spec.ServiceAffiliation.ServiceAffiliationCode != nil {
+			f4.ServiceAffiliationCode = r.ko.Spec.ServiceAffiliation.ServiceAffiliationCode
 		}
-		res.Tags = f4
+		res.ServiceAffiliation = f4
+	}
+	if r.ko.Spec.Tags != nil {
+		f5 := []svcsdktypes.Tag{}
+		for _, f5iter := range r.ko.Spec.Tags {
+			f5elem := &svcsdktypes.Tag{}
+			if f5iter.Key != nil {
+				f5elem.Key = f5iter.Key
+			}
+			if f5iter.Value != nil {
+				f5elem.Value = f5iter.Value
+			}
+			f5 = append(f5, *f5elem)
+		}
+		res.Tags = f5
 	}
 	if r.ko.Spec.UsageMode != nil {
 		res.UsageMode = svcsdktypes.CertificateAuthorityUsageMode(*r.ko.Spec.UsageMode)
@@ -805,15 +857,27 @@ func (rm *resourceManager) sdkUpdate(
 	defer func() {
 		exit(err)
 	}()
+	if certificateAuthorityIsReplica(latest.ko) {
+		if field := immutableReplicaFieldDifference(delta); field != "" {
+			return nil, ackerr.NewTerminalError(fmt.Errorf(
+				"%s cannot be changed for a replica certificate authority; it is inherited from the primary CA",
+				field,
+			))
+		}
+	}
+	if delta.DifferentAt("Spec.ReplicaStatus") && desired.ko.Spec.ReplicaStatus != nil {
+		return rm.updateReplicaStatus(ctx, desired, latest)
+	}
 	if delta.DifferentAt("Spec.Tags") {
 		err := rm.syncTags(ctx, desired, latest)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if !delta.DifferentExcept("Spec.Tags") {
+	if !delta.DifferentExcept("Spec.Tags", "Spec.ReplicaStatus") {
 		return desired, nil
 	}
+
 	input, err := rm.newUpdateRequestPayload(ctx, desired, delta)
 	if err != nil {
 		return nil, err

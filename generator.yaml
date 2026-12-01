@@ -3,17 +3,29 @@ sdk_names:
 ignore:
   resource_names:
     #- CertificateAuthority
+    - CertificateAuthorityAssociation
     - CertificateAuthorityAuditReport
+    - CertificateAuthorityReplica
     - Permission
   field_paths:
     - CreateCertificateAuthorityInput.IdempotencyToken
     - CreateCertificateAuthorityInput.RevocationConfiguration.CRLConfiguration.CRLDistributionPointExtensionConfiguration
+    - CreateCertificateAuthorityReplicaInput.ReplicaRegion
     - IssueCertificateInput.IdempotencyToken
     - IssueCertificateInput.Csr
+    # Certificate material continues to be retrieved with GetCertificate and
+    # written to the Secret referenced by the Certificate CR.
+    - IssueCertificateInput.ReturnValues
+    - IssueCertificateOutput.Certificate
+    - IssueCertificateOutput.CertificateChain
     - ImportCertificateAuthorityCertificateInput.Certificate
     - ImportCertificateAuthorityCertificateInput.CertificateChain
     - UpdateCertificateAuthorityInput.Status
     - CrlConfiguration.CrlDistributionPointExtensionConfiguration
+    # Partitioned CRL support is unrelated to service-affiliated CAs and
+    # multi-Region replicas and is deferred to a separate change.
+    - CrlConfiguration.CrlType
+    - CrlConfiguration.CustomPath
 operations:
   UpdateCertificateAuthority:
     operation_type:
@@ -32,6 +44,7 @@ resources:
   CertificateAuthority:
     reconcile:
       requeue_on_success_seconds: 30
+    pre_delete_sync: {}
     renames:
       operations:
         CreateCertificateAuthority:
@@ -40,6 +53,8 @@ resources:
     hooks:
       delta_pre_compare:
         code: customSetDefaults(a, b)
+      sdk_create_pre_build_request:
+        template_path: hooks/certificate_authority/sdk_create_pre_build_request.go.tpl
       sdk_create_post_build_request:
         template_path: hooks/certificate_authority/sdk_create_post_build_request.go.tpl
       sdk_update_pre_build_request:
@@ -61,14 +76,38 @@ resources:
         - InvalidArgsException
     fields:
       CertificateAuthorityConfiguration:
+        is_required: false
         is_immutable: true
+        late_initialize: {}
       Type:
+        is_required: false
         is_immutable: true
+        late_initialize: {}
         go_tag: json:"type,omitempty"
+      PrimaryCA:
+        from:
+          operation: CreateCertificateAuthorityReplica
+          path: CertificateAuthorityArn
+        is_immutable: true
+        references:
+          resource: CertificateAuthority
+          path: Status.ACKResourceMetadata.ARN
+      ReplicaStatus:
+        type: string
+        compare:
+          pre_delete_include: true
       KeyStorageSecurityStandard:
         is_immutable: true
+        late_initialize: {}
       UsageMode:
         is_immutable: true
+        late_initialize: {}
+      ServiceAffiliation:
+        is_immutable: true
+        late_initialize:
+          skip_incomplete_check: {}
+      RevocationConfiguration:
+        late_initialize: {}
       CertificateSigningRequest:
         is_read_only: true
         from:
@@ -119,6 +158,11 @@ resources:
         from:
           operation: DescribeCertificateAuthority
           path: CertificateAuthority.OwnerAccount
+      MultiRegionConfiguration:
+        is_read_only: true
+        from:
+          operation: DescribeCertificateAuthority
+          path: CertificateAuthority.MultiRegionConfiguration
   Certificate:
     hooks:
       sdk_read_one_pre_build_request:
@@ -190,6 +234,8 @@ resources:
     hooks:
       delta_pre_compare:
         code: customSetDefaults(a, b)
+      sdk_create_pre_build_request:
+        template_path: hooks/certificate_authority_activation/sdk_create_pre_build_request.go.tpl
       sdk_create_post_build_request:
         template_path: hooks/certificate_authority_activation/sdk_create_post_build_request.go.tpl
       sdk_create_post_set_output:

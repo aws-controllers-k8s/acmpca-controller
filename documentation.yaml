@@ -1,0 +1,29 @@
+resources:
+  CertificateAuthority:
+    fields:
+      CertificateAuthorityConfiguration:
+        append: |
+          This field is required when creating an independent certificate authority and must be omitted when primaryCA or primaryCARef is set because a replica inherits its configuration from the primary CA.
+      KeyStorageSecurityStandard:
+        append: |
+          This field must be omitted when primaryCA or primaryCARef is set because a replica inherits its key storage security standard from the primary CA.
+      ServiceAffiliation:
+        append: |
+          This field must be omitted when primaryCA or primaryCARef is set because a replica inherits its service affiliation from the primary CA.
+      Type:
+        append: |
+          This field is required when creating an independent certificate authority and must be omitted when primaryCA or primaryCARef is set because a replica inherits its type from the primary CA.
+      UsageMode:
+        append: |
+          This field must be omitted when primaryCA or primaryCARef is set because a replica inherits its usage mode from the primary CA.
+      PrimaryCA:
+        append: |
+          When this field is set, the controller creates a replica in the resource's ACK target Region instead of creating an independent CA. The primary CA must be in a different Region.
+      ReplicaStatus:
+        override: |
+          The desired status of a replica certificate authority. When unset, the controller observes replica status without managing it. When set, the value is passed to UpdateCertificateAuthority after the replica reaches an actionable state. This field cannot be used for a primary CA. During deletion, the controller continues to reconcile this field. If the desired value is ACTIVE and the replica is disabled outside the controller, the controller re-enables it and deletion remains blocked. Set this field to DISABLED to allow deletion to proceed.
+  CertificateAuthorityActivation:
+    fields:
+      CertificateAuthorityARN:
+        append: |
+          CertificateAuthorityActivation cannot target a replica certificate authority. Manage replica status with CertificateAuthority.spec.replicaStatus.

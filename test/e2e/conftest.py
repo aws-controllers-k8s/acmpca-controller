@@ -43,3 +43,11 @@ def k8s_client():
 @pytest.fixture(scope='module')
 def acmpca_client():
     return boto3.client('acm-pca')
+
+@pytest.fixture(scope='module')
+def service_affiliated_acmpca_client():
+    return boto3.client('acm-pca', region_name='us-east-1')
+
+@pytest.fixture(scope='module')
+def replica_acmpca_client():
+    return boto3.client('acm-pca', region_name='us-west-2')

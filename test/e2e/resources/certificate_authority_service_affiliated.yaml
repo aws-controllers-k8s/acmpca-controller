@@ -1,0 +1,19 @@
+apiVersion: acmpca.services.k8s.aws/v1alpha1
+kind: CertificateAuthority
+metadata:
+  name: $NAME
+  annotations:
+    services.k8s.aws/region: us-east-1
+spec:
+  type: ROOT
+  usageMode: SERVICE_AFFILIATED
+  serviceAffiliation:
+    serviceAffiliationCode: IAM_WORKLOAD_IDENTITY
+  certificateAuthorityConfiguration:
+    subject:
+      commonName: $COMMON_NAME
+    keyAlgorithm: RSA_2048
+    signingAlgorithm: SHA256WITHRSA
+  tags:
+    - key: ack-e2e-test
+      value: service-affiliated-ca

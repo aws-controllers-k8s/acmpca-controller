@@ -1,0 +1,14 @@
+apiVersion: acmpca.services.k8s.aws/v1alpha1
+kind: CertificateAuthority
+metadata:
+  name: $NAME
+  annotations:
+    services.k8s.aws/region: $REPLICA_REGION
+    services.k8s.aws/deletion-policy: delete
+spec:
+  primaryCARef:
+    from:
+      name: $PRIMARY_CA_NAME
+  tags:
+    - key: ack-e2e-test
+      value: certificate-authority-replica-mode

@@ -26,9 +26,13 @@ const (
 type ActionType string
 
 const (
-	ActionType_GetCertificate   ActionType = "GetCertificate"
-	ActionType_IssueCertificate ActionType = "IssueCertificate"
-	ActionType_ListPermissions  ActionType = "ListPermissions"
+	ActionType_CreateCertificateAuthorityAssociation ActionType = "CreateCertificateAuthorityAssociation"
+	ActionType_DeleteCertificateAuthorityAssociation ActionType = "DeleteCertificateAuthorityAssociation"
+	ActionType_DescribeCertificateAuthority          ActionType = "DescribeCertificateAuthority"
+	ActionType_GetCertificate                        ActionType = "GetCertificate"
+	ActionType_GetCertificateAuthorityCertificate    ActionType = "GetCertificateAuthorityCertificate"
+	ActionType_IssueCertificate                      ActionType = "IssueCertificate"
+	ActionType_ListPermissions                       ActionType = "ListPermissions"
 )
 
 type AuditReportResponseFormat string
@@ -44,6 +48,13 @@ const (
 	AuditReportStatus_CREATING AuditReportStatus = "CREATING"
 	AuditReportStatus_FAILED   AuditReportStatus = "FAILED"
 	AuditReportStatus_SUCCESS  AuditReportStatus = "SUCCESS"
+)
+
+type CRLType string
+
+const (
+	CRLType_COMPLETE    CRLType = "COMPLETE"
+	CRLType_PARTITIONED CRLType = "PARTITIONED"
 )
 
 type CertificateAuthorityStatus_SDK string
@@ -69,6 +80,7 @@ type CertificateAuthorityUsageMode string
 
 const (
 	CertificateAuthorityUsageMode_GENERAL_PURPOSE         CertificateAuthorityUsageMode = "GENERAL_PURPOSE"
+	CertificateAuthorityUsageMode_SERVICE_AFFILIATED      CertificateAuthorityUsageMode = "SERVICE_AFFILIATED"
 	CertificateAuthorityUsageMode_SHORT_LIVED_CERTIFICATE CertificateAuthorityUsageMode = "SHORT_LIVED_CERTIFICATE"
 )
 
@@ -94,12 +106,24 @@ const (
 	FailureReason_UNSUPPORTED_ALGORITHM FailureReason = "UNSUPPORTED_ALGORITHM"
 )
 
+type IssueCertificateReturnValue string
+
+const (
+	IssueCertificateReturnValue_ARN         IssueCertificateReturnValue = "ARN"
+	IssueCertificateReturnValue_CERTIFICATE IssueCertificateReturnValue = "CERTIFICATE"
+)
+
 type KeyAlgorithm string
 
 const (
 	KeyAlgorithm_EC_prime256v1 KeyAlgorithm = "EC_prime256v1"
 	KeyAlgorithm_EC_secp384r1  KeyAlgorithm = "EC_secp384r1"
+	KeyAlgorithm_EC_secp521r1  KeyAlgorithm = "EC_secp521r1"
+	KeyAlgorithm_ML_DSA_44     KeyAlgorithm = "ML_DSA_44"
+	KeyAlgorithm_ML_DSA_65     KeyAlgorithm = "ML_DSA_65"
+	KeyAlgorithm_ML_DSA_87     KeyAlgorithm = "ML_DSA_87"
 	KeyAlgorithm_RSA_2048      KeyAlgorithm = "RSA_2048"
+	KeyAlgorithm_RSA_3072      KeyAlgorithm = "RSA_3072"
 	KeyAlgorithm_RSA_4096      KeyAlgorithm = "RSA_4096"
 	KeyAlgorithm_SM2           KeyAlgorithm = "SM2"
 )
@@ -112,10 +136,28 @@ const (
 	KeyStorageSecurityStandard_FIPS_140_2_LEVEL_3_OR_HIGHER KeyStorageSecurityStandard = "FIPS_140_2_LEVEL_3_OR_HIGHER"
 )
 
+type MultiRegionType string
+
+const (
+	MultiRegionType_PRIMARY MultiRegionType = "PRIMARY"
+	MultiRegionType_REPLICA MultiRegionType = "REPLICA"
+)
+
 type PolicyQualifierID string
 
 const (
 	PolicyQualifierID_CPS PolicyQualifierID = "CPS"
+)
+
+type ReplicaFailureReason string
+
+const (
+	ReplicaFailureReason_CONFLICT            ReplicaFailureReason = "CONFLICT"
+	ReplicaFailureReason_INVALID_TAG         ReplicaFailureReason = "INVALID_TAG"
+	ReplicaFailureReason_LIMIT_EXCEEDED      ReplicaFailureReason = "LIMIT_EXCEEDED"
+	ReplicaFailureReason_OTHER               ReplicaFailureReason = "OTHER"
+	ReplicaFailureReason_REQUEST_IN_PROGRESS ReplicaFailureReason = "REQUEST_IN_PROGRESS"
+	ReplicaFailureReason_REQUEST_TIMED_OUT   ReplicaFailureReason = "REQUEST_TIMED_OUT"
 )
 
 type ResourceOwner string
@@ -148,13 +190,19 @@ const (
 type SigningAlgorithm string
 
 const (
-	SigningAlgorithm_SHA256WITHECDSA SigningAlgorithm = "SHA256WITHECDSA"
-	SigningAlgorithm_SHA256WITHRSA   SigningAlgorithm = "SHA256WITHRSA"
-	SigningAlgorithm_SHA384WITHECDSA SigningAlgorithm = "SHA384WITHECDSA"
-	SigningAlgorithm_SHA384WITHRSA   SigningAlgorithm = "SHA384WITHRSA"
-	SigningAlgorithm_SHA512WITHECDSA SigningAlgorithm = "SHA512WITHECDSA"
-	SigningAlgorithm_SHA512WITHRSA   SigningAlgorithm = "SHA512WITHRSA"
-	SigningAlgorithm_SM3WITHSM2      SigningAlgorithm = "SM3WITHSM2"
+	SigningAlgorithm_ML_DSA_44         SigningAlgorithm = "ML_DSA_44"
+	SigningAlgorithm_ML_DSA_65         SigningAlgorithm = "ML_DSA_65"
+	SigningAlgorithm_ML_DSA_87         SigningAlgorithm = "ML_DSA_87"
+	SigningAlgorithm_SHA256WITHECDSA   SigningAlgorithm = "SHA256WITHECDSA"
+	SigningAlgorithm_SHA256WITHRSA     SigningAlgorithm = "SHA256WITHRSA"
+	SigningAlgorithm_SHA256WITHRSA_PSS SigningAlgorithm = "SHA256WITHRSA_PSS"
+	SigningAlgorithm_SHA384WITHECDSA   SigningAlgorithm = "SHA384WITHECDSA"
+	SigningAlgorithm_SHA384WITHRSA     SigningAlgorithm = "SHA384WITHRSA"
+	SigningAlgorithm_SHA384WITHRSA_PSS SigningAlgorithm = "SHA384WITHRSA_PSS"
+	SigningAlgorithm_SHA512WITHECDSA   SigningAlgorithm = "SHA512WITHECDSA"
+	SigningAlgorithm_SHA512WITHRSA     SigningAlgorithm = "SHA512WITHRSA"
+	SigningAlgorithm_SHA512WITHRSA_PSS SigningAlgorithm = "SHA512WITHRSA_PSS"
+	SigningAlgorithm_SM3WITHSM2        SigningAlgorithm = "SM3WITHSM2"
 )
 
 type ValidityPeriodType string

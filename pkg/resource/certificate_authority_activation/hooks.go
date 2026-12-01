@@ -15,6 +15,7 @@ package certificate_authority_activation
 
 import (
 	"context"
+	"fmt"
 
 	ackv1alpha1 "github.com/aws-controllers-k8s/runtime/apis/core/v1alpha1"
 	ackcompare "github.com/aws-controllers-k8s/runtime/pkg/compare"
@@ -76,6 +77,9 @@ func (rm *resourceManager) customFindCertificateAuthorityActivation(
 	rm.metrics.RecordAPICall("READ_ONE", "DescribeCertificateAuthority", err)
 	if err != nil {
 		return nil, err
+	}
+	if certificateAuthorityIsReplica(resp.CertificateAuthority) {
+		return nil, replicaActivationNotSupportedError()
 	}
 
 	ko := r.ko.DeepCopy()
@@ -145,6 +149,9 @@ func (rm *resourceManager) customDeleteCertificateAuthorityActivation(
 	if err != nil {
 		return nil, err
 	}
+	if certificateAuthorityIsReplica(resp.CertificateAuthority) {
+		return r, nil
+	}
 
 	if resp.CertificateAuthority.Status != "" && resp.CertificateAuthority.Status != svcsdktypes.CertificateAuthorityStatusDeleted && resp.CertificateAuthority.Status != svcsdktypes.CertificateAuthorityStatusDisabled {
 		input := &svcsdk.UpdateCertificateAuthorityInput{}
@@ -165,4 +172,39 @@ func (rm *resourceManager) customDeleteCertificateAuthorityActivation(
 	}
 
 	return r, nil
+}
+
+func certificateAuthorityIsReplica(ca *svcsdktypes.CertificateAuthority) bool {
+	return ca != nil &&
+		ca.MultiRegionConfiguration != nil &&
+		ca.MultiRegionConfiguration.MultiRegionType == svcsdktypes.MultiRegionTypeReplica
+}
+
+func replicaActivationNotSupportedError() error {
+	return ackerr.NewTerminalError(fmt.Errorf(
+		"CertificateAuthorityActivation cannot target a replica certificate authority; use spec.replicaStatus on the CertificateAuthority resource",
+	))
+}
+
+func (rm *resourceManager) validateCertificateAuthorityActivationTarget(
+	ctx context.Context,
+	r *resource,
+) error {
+	if r.ko.Spec.CertificateAuthorityARN == nil {
+		return nil
+	}
+	resp, err := rm.sdkapi.DescribeCertificateAuthority(
+		ctx,
+		&svcsdk.DescribeCertificateAuthorityInput{
+			CertificateAuthorityArn: r.ko.Spec.CertificateAuthorityARN,
+		},
+	)
+	rm.metrics.RecordAPICall("READ_ONE", "DescribeCertificateAuthority", err)
+	if err != nil {
+		return err
+	}
+	if certificateAuthorityIsReplica(resp.CertificateAuthority) {
+		return replicaActivationNotSupportedError()
+	}
+	return nil
 }
